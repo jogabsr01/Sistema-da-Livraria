@@ -5,6 +5,17 @@ globalThis.LivrariaBarcodeCamera = (() => {
   const unsuitable = label => /ultra[ -]?wide|macro|telephoto|tele\b|front|frontal|user|selfie/i.test(label);
   const rear = label => /back|rear|traseir|environment/i.test(label);
   const main = label => /main|primary|principal|\b1x\b/i.test(label);
+  function createReader(zxing) {
+    const formats=['EAN_13','EAN_8','UPC_A','UPC_E','CODE_128','CODE_39','ITF'].map(name=>zxing.BarcodeFormat[name]).filter(value=>value!==undefined);
+    const hints=new Map([[zxing.DecodeHintType.POSSIBLE_FORMATS,formats],[zxing.DecodeHintType.TRY_HARDER,true]]);
+    const reader=new zxing.BrowserMultiFormatReader(hints,250);
+    reader.timeBetweenDecodingAttempts=250;
+    return reader;
+  }
+  function isExpectedDecodeError(error,zxing) {
+    return ['NotFoundException','ChecksumException','FormatException'].some(name =>
+      (typeof zxing[name]==='function' && error instanceof zxing[name]) || error?.name===name);
+  }
   async function open(mediaDevices, isCurrent = () => true) {
     const attempts = [
       {facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},
@@ -38,5 +49,5 @@ globalThis.LivrariaBarcodeCamera = (() => {
     if (!isCurrent()) { stop(stream); return null; }
     return stream;
   }
-  return Object.freeze({open});
+  return Object.freeze({open,createReader,isExpectedDecodeError});
 })();

@@ -16,7 +16,7 @@
     if(memberAssetsLoaded)return;memberAssetsLoaded=true;
     for(const src of ['/account-menu.js','/notification-badge.js']){const script=document.createElement('script');script.src=src;script.defer=true;document.head.append(script);}
   }
-  let authenticated=false, destination='/catalogo-dev.html', stream=null, reader=null, generation=0, checking=false;
+  let authenticated=false, destination='/catalogo-dev.html', stream=null, reader=null, generation=0, checking=false, cameraStartTimer;
   const sessionCacheKey='livraria.navigation.session.v1';
   function clearSessionCache(){try{sessionStorage.removeItem(sessionCacheKey);}catch{}}
   function cachedSession(){try{const value=JSON.parse(sessionStorage.getItem(sessionCacheKey)||'null'),now=Date.now();if(value&&typeof value.id==='string'&&value.id&&['SUPER_ADMIN','ADMIN','ATENDENTE'].includes(value.role)&&Number.isFinite(value.at)&&value.at<=now&&now-value.at<60000&&Number.isFinite(value.expiresAt)&&value.expiresAt>now)return value;}catch{}return null;}
@@ -25,6 +25,7 @@
   function hideMember(){authenticated=false;$('home').hidden=true;$('member-intro').hidden=true;$('account-navigation').hidden=true;document.body.classList.remove('is-member');delete document.body.dataset.sessionRole;document.querySelectorAll('[data-admin]').forEach(node=>node.hidden=true);}
   function stopCamera(){
     generation++;reader?.reset();reader=null;
+    clearTimeout(cameraStartTimer);
     stream?.getTracks().forEach(track=>track.stop());stream=null;
     $('barcode-video').srcObject=null;$('camera-panel').hidden=true;$('open-camera').disabled=false;
   }
@@ -56,12 +57,14 @@
       if(!acquired)return;
       if(ticket!==generation||!$('lookup').open||document.hidden){acquired.getTracks().forEach(track=>track.stop());return;}
       stream=acquired;$('camera-panel').hidden=false;
-      const formats=['EAN_13','EAN_8','UPC_A','UPC_E','CODE_128','CODE_39','ITF'].map(name=>ZXing.BarcodeFormat[name]);
-      reader=new ZXing.BrowserMultiFormatReader(new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS,formats]]),250);
-      reader.timeBetweenDecodingAttempts=250;
+      cameraStartTimer=setTimeout(()=>{if(ticket===generation&&(!$('barcode-video').videoWidth||$('barcode-video').paused)){stopCamera();$('lookup-status').textContent='A prévia da câmera não iniciou. Tente novamente ou digite o código.';}},8000);
+      reader=LivrariaBarcodeCamera.createReader(ZXing);
+      acquired.getVideoTracks()[0]?.addEventListener('ended',()=>{if(ticket===generation){stopCamera();$('lookup-status').textContent='A câmera foi interrompida. Abra novamente ou digite o código.';}},{once:true});
       $('lookup-status').textContent='Aponte a câmera para o código de barras do livro.';
-      await reader.decodeFromStream(stream,$('barcode-video'),result=>{
-        if(ticket!==generation||!$('lookup').open||!result)return;
+      await reader.decodeFromStream(stream,$('barcode-video'),(result,error)=>{
+        if(ticket!==generation||!$('lookup').open)return;
+        if(error&&!LivrariaBarcodeCamera.isExpectedDecodeError(error,ZXing)){stopCamera();$('lookup-status').textContent='Não foi possível ler a imagem da câmera. Abra novamente ou digite o código.';return;}
+        if(!result)return;
         const code=result.getText();
         if(typeof code==='string'&&/^[A-Za-z0-9][A-Za-z0-9 ._\/-]{0,99}$/.test(code))go(code);
       });

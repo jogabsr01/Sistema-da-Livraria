@@ -5,7 +5,7 @@
   $('query').value = (entryParams.get('q') || '').slice(0,100);
   let csrf = '', niches = [], offset = 0, nextOffset = null, editing = null, command = null, draftId = '', busy = false, lookupGeneration = 0, lookupController = null, photosEnabled = false, pendingPhoto, photoPreview = '', cameraStream = null, cameraGeneration = 0;
   const pendingImages = new Set();
-  let scannerStream = null, scannerReader = null, scannerGeneration = 0, lookupTimer;
+  let scannerStream = null, scannerReader = null, scannerGeneration = 0, lookupTimer, scannerStartTimer;
   let canDelete = false, stockTarget = null, pendingStock = null, stockStorageKey = '', archiveCommand = null, extendedProducts = false, lookupEnabled = false;
   let userId = '', ready = false, checkedAt = 0, connectionVersion = 0, reconnectQueued = false, reconciling = false, freshnessTimer, dirty = false, initialized = false, archiveUncertain = false;
   const online = () => navigator.onLine !== false;
@@ -300,7 +300,7 @@
     $('camera-video').srcObject = null; $('camera-panel').hidden = true;
   }
   function stopScanner() {
-    scannerGeneration++; scannerReader?.reset(); scannerReader = null;
+    scannerGeneration++; clearTimeout(scannerStartTimer); scannerReader?.reset(); scannerReader = null;
     scannerStream?.getTracks().forEach(track => track.stop()); scannerStream = null;
     $('barcode-video').srcObject = null; $('barcode-panel').hidden = true; $('barcode-stop').hidden = true; $('barcode-open').disabled = false;
   }
@@ -318,11 +318,14 @@
       if(!stream)return;
       if (ticket !== scannerGeneration || !$('editor').open || document.hidden) { stream.getTracks().forEach(track => track.stop()); return; }
       scannerStream = stream; $('barcode-panel').hidden = false; $('barcode-stop').hidden = false;
-      const formats = ['EAN_13','EAN_8','UPC_A','UPC_E','CODE_128','CODE_39','ITF'].map(name => ZXing.BarcodeFormat[name]);
-      scannerReader = new ZXing.BrowserMultiFormatReader(new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, formats]]), 250);
-      scannerReader.timeBetweenDecodingAttempts = 250;
-      await scannerReader.decodeFromStream(stream, $('barcode-video'), result => {
-        if (ticket !== scannerGeneration || !$('editor').open || !result) return;
+      scannerStartTimer=setTimeout(()=>{if(ticket===scannerGeneration&&(!$('barcode-video').videoWidth||$('barcode-video').paused)){stopScanner();$('barcode-status').dataset.state='error';$('barcode-status').textContent='A prévia da câmera não iniciou. Tente novamente ou digite o código.';}},8000);
+      scannerReader = LivrariaBarcodeCamera.createReader(ZXing);
+      stream.getVideoTracks()[0]?.addEventListener('ended',()=>{if(ticket===scannerGeneration){stopScanner();$('barcode-status').dataset.state='error';$('barcode-status').textContent='A câmera foi interrompida. Abra novamente ou digite o código.';}},{once:true});
+      $('barcode-status').textContent = 'Enquadre o código com boa iluminação. Aproxime ou afaste para ajustar o foco.';
+      await scannerReader.decodeFromStream(stream, $('barcode-video'), (result,error) => {
+        if (ticket !== scannerGeneration || !$('editor').open) return;
+        if(error&&!LivrariaBarcodeCamera.isExpectedDecodeError(error,ZXing)){stopScanner();$('barcode-status').dataset.state='error';$('barcode-status').textContent='Não foi possível ler a imagem da câmera. Abra novamente ou digite o código.';return;}
+        if(!result)return;
         const value = String(result.getText()).trim();
         if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(value)) return;
         stopScanner(); beep(); dirty = true;

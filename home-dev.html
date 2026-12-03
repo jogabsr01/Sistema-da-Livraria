@@ -61,7 +61,7 @@
   <div class="dialog-header"><h2 id="lookup-title">Pesquisar produto</h2><button id="close-lookup" class="quiet" type="button" aria-label="Fechar busca">✕</button></div>
   <p>Como você quer encontrar o livro?</p>
   <div class="lookup-options"><button id="open-camera" type="button">Abrir câmera<br><small>Código de barras</small></button><button id="search-name" class="secondary" type="button">Buscar por nome<br><small>Nome do livro</small></button></div>
-  <section id="camera-panel" hidden aria-label="Leitor de código de barras"><div class="scanner-hud"><video id="barcode-video" muted playsinline aria-label="Imagem da câmera para ler o código de barras"></video><span class="scanner-hud-frame" aria-hidden="true"></span></div><p>Enquadre o código de barras.</p><button id="stop-camera" class="secondary" type="button">Fechar câmera</button></section>
+  <section id="camera-panel" hidden aria-label="Leitor de código de barras"><div class="scanner-hud"><video id="barcode-video" autoplay muted playsinline aria-label="Imagem da câmera para ler o código de barras"></video><span class="scanner-hud-frame" aria-hidden="true"></span></div><p>Enquadre o código com boa iluminação. Aproxime ou afaste para ajustar o foco.</p><button id="stop-camera" class="secondary" type="button">Fechar câmera</button></section>
   <p id="lookup-status" role="status" aria-live="polite"></p>
   <form id="lookup-form"><label for="book-query">Nome do livro ou código de barras</label><input id="book-query" type="search" maxlength="100" autocomplete="off" required><button type="submit">Buscar livro</button></form>
 </dialog>

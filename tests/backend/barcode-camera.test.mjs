@@ -6,6 +6,19 @@ import vm from 'node:vm';
 const context=vm.createContext({});
 vm.runInContext(await readFile(new URL('../../barcode-camera.js',import.meta.url),'utf8'),context);
 const open=context.LivrariaBarcodeCamera.open;
+test('ZXing reader enables TRY_HARDER and preserves EAN-13 and other catalog formats',()=>{
+  let hints,interval;
+  class Reader {constructor(value,delay){hints=value;interval=delay;}}
+  const zxing={BarcodeFormat:{EAN_13:1,EAN_8:2,UPC_A:3,UPC_E:4,CODE_128:5,CODE_39:6,ITF:7},DecodeHintType:{POSSIBLE_FORMATS:2,TRY_HARDER:3},BrowserMultiFormatReader:Reader};
+  const reader=context.LivrariaBarcodeCamera.createReader(zxing);
+  assert.deepEqual(Array.from(hints.get(2)),[1,2,3,4,5,6,7]);assert.equal(hints.get(3),true);assert.equal(interval,250);assert.equal(reader.timeBetweenDecodingAttempts,250);
+});
+test('routine decode failures are distinguished from real camera errors',()=>{
+  class NotFoundException extends Error {} class ChecksumException extends Error {} class FormatException extends Error {}
+  const zxing={NotFoundException,ChecksumException,FormatException},expected=context.LivrariaBarcodeCamera.isExpectedDecodeError;
+  for(const ErrorType of [NotFoundException,ChecksumException,FormatException])assert.equal(expected(new ErrorType(),zxing),true);
+  assert.equal(expected({name:'NotFoundException'},zxing),true);assert.equal(expected(new Error('video failure'),zxing),false);
+});
 function camera(id='rear', modes=['continuous']) {
   const track={stopped:false, constraints:null, stop(){this.stopped=true;},getSettings(){return {deviceId:id};},getCapabilities(){return {focusMode:modes};},async applyConstraints(value){this.constraints=value;}};
   return {track,getTracks:()=>[track],getVideoTracks:()=>[track]};
