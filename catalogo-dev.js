@@ -4,7 +4,6 @@
   const entryParams = new URL(location.href).searchParams;
   $('query').value = (entryParams.get('q') || '').slice(0,100);
   let csrf = '', niches = [], offset = 0, nextOffset = null, editing = null, command = null, draftId = '', busy = false, lookupGeneration = 0, lookupController = null, photosEnabled = false, pendingPhoto, photoPreview = '', cameraStream = null, cameraGeneration = 0;
-  const pendingImages = new Set();
   let scannerStream = null, scannerReader = null, scannerGeneration = 0, lookupTimer, scannerStartTimer;
   let canDelete = false, stockTarget = null, pendingStock = null, stockStorageKey = '', archiveCommand = null, extendedProducts = false, lookupEnabled = false;
   let userId = '', ready = false, checkedAt = 0, connectionVersion = 0, reconnectQueued = false, reconciling = false, freshnessTimer, dirty = false, initialized = false, archiveUncertain = false;
@@ -390,17 +389,8 @@
   function cancelLookup() {
     clearTimeout(lookupTimer);
     lookupGeneration++; lookupController?.abort(); lookupController = null;
-    [...pendingImages].forEach(cancel => cancel()); $('isbn-cancel').hidden = true;
+    $('isbn-cancel').hidden = true;
     $('isbn-lookup').disabled = busy || !!command?.pending || !fresh();
-  }
-  function testCover(candidate) {
-    return new Promise(resolve => {
-      let done = false; const img = new Image(); img.referrerPolicy = 'no-referrer';
-      const finish = ok => { if (done) return; done = true; clearTimeout(timer); pendingImages.delete(cancel); img.onload = null; img.onerror = null; if (!ok) img.removeAttribute('src'); resolve(ok ? {...candidate,image:img} : null); };
-      const cancel = () => finish(false), timer = setTimeout(cancel,4000); pendingImages.add(cancel);
-      img.onload = () => finish(img.complete && img.naturalWidth >= 30 && img.naturalHeight >= 40);
-      img.onerror = cancel; img.src = candidate.url;
-    });
   }
   $('isbn-cancel').addEventListener('click', () => { cancelLookup(); $('isbn-status').textContent = 'Consulta cancelada. Você pode preencher e salvar manualmente.'; });
   $('isbn-lookup').addEventListener('click', async () => {
@@ -426,14 +416,16 @@
       });
       let found = null, preserveCover = before.cover.trim() || (pendingPhoto === undefined ? editing?.hasPhoto : pendingPhoto !== null);
       if (!preserveCover && $('cover').value === before.cover) {
-        $('isbn-status').textContent = 'Verificando se as imagens de capa carregam…';
-        const local = data.covers.filter(item => item.cachedAsset === true && new URL(item.url).origin === location.origin);
-        const cached = await Promise.all(local.map(testCover)); if (!current()) return; found = cached.find(Boolean);
-        if (!found) { const candidates = await Promise.all(data.covers.filter(item => !local.includes(item)).map(testCover)); if (!current()) return; found = candidates.find(Boolean); }
-        if ($('cover').value !== before.cover || (pendingPhoto === undefined ? editing?.hasPhoto : pendingPhoto !== null)) { preserveCover = true; found = null; }
-        else if (found) { dirty = true; $('cover').value = found.url; found.image.alt = 'Capa do livro'; $('cover-preview').replaceChildren(found.image); $('photo-change').hidden=false;$('photo-remove').hidden=false;$('camera-open').hidden=true;$('gallery-open').hidden=true; }
+        if (photosEnabled && typeof data.coverPhoto==='string' && /^[A-Za-z0-9+/]+={0,2}$/.test(data.coverPhoto)) {
+          const binary=atob(data.coverPhoto),bytes=Uint8Array.from(binary,char=>char.charCodeAt(0));
+          pendingPhoto=data.coverPhoto;releasePreview();photoPreview=URL.createObjectURL(new Blob([bytes],{type:'image/jpeg'}));
+          dirty=true;found=data.covers[0]||null;cover(photoPreview,$('cover-preview'),true);$('photo-change').hidden=false;$('photo-remove').hidden=false;$('camera-open').hidden=true;$('gallery-open').hidden=true;
+        } else if(data.covers[0]?.url) {
+          if($('cover').value!==before.cover||(pendingPhoto===undefined?editing?.hasPhoto:pendingPhoto!==null)){preserveCover=true;found=null;}
+          else {found=data.covers[0];dirty=true;$('cover').value=found.url;cover(found.url,$('cover-preview'),true);}
+        }
       }
-      const summary = data.metadata ? 'Sugestões recebidas. Confira os dados e a edição antes de salvar.' : 'Nenhuma ficha exata foi encontrada. Preencha os dados manualmente.';
+      const summary = (data.metadata ? 'Sugestões recebidas. Confira os dados e a edição antes de salvar.' : 'Nenhuma ficha exata foi encontrada. Preencha os dados manualmente.') + (!found&&!preserveCover?' Capa não encontrada; escolha uma foto ou informe uma URL.':'');
       $('isbn-status').textContent = summary;
     } catch (error) {
       if (current() && error.name !== 'AbortError') $('isbn-status').textContent = 'Falha de conexão na consulta. Seus campos foram preservados; continue manualmente.';

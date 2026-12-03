@@ -9,6 +9,7 @@ import { requirePermission, requireSameOriginMutation, requireCsrfToken } from '
 import { catalogUuid, normalizeProduct, normalizedIsbn } from './catalog-model.mjs';
 import { prepareCoverPhoto } from './cover-photo.mjs';
 import { createIsbnLookupService } from './isbn-lookup.mjs';
+import { resolveIsbnCover } from './isbn-cover.mjs';
 import { loadLoginGuardSettings } from './login-guard.mjs';
 import { normalizeStockReceipt } from './stock-command.mjs';
 const ORIGIN = devOrigin();
@@ -90,7 +91,9 @@ export function createCatalogHandler(dependencies = {}) {
           const digest=(kind,value)=>createHmac('sha256',lookupSettings.guardKey).update(JSON.stringify(['catalog.isbn.v1',settings.config.installationId,kind,value])).digest('hex');
           const limit=await client.reserveAuthAttempt({accountKey:digest('user',principal.id),originKey:digest('installation',settings.config.installationId)});
           if (!limit.allowed) { const response=json({error:{code:'ISBN_RATE_LIMITED',retryAfterSeconds:limit.retryAfterSeconds},requestId},429);response.headers.set('retry-after',String(limit.retryAfterSeconds));return response; }
-          return json({data:await lookupService.lookup(isbn),requestId});
+          const result=await lookupService.lookup(isbn);
+          const cover=await (dependencies.resolveIsbnCover || resolveIsbnCover)(result.covers);
+          return json({data:{...result,covers:cover?[{url:cover.url,source:cover.source}]:[],coverPhoto:settings.photosEnabled&&cover?cover.photo:null},requestId});
         }
         if (size > 40000 && (!input || typeof input !== 'object' || !Object.hasOwn(input,'photo'))) throw new ApiError(413,'INVALID_PRODUCT');
         if (!input || typeof input !== 'object' || Array.isArray(input) || JSON.stringify(Object.keys(input).filter(key => !['photo','initialStock'].includes(key)).sort()) !== JSON.stringify(['commandId', 'expectedVersion', 'id', 'record']) ||

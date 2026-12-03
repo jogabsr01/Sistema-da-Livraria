@@ -59,7 +59,7 @@ test('provider work has a four-ISBN concurrency bound',async()=>{
 function fixture(){
   const s=catalogFixture(),calls=[],lookupService=createIsbnLookupService({fetchImpl:isbnProviderFixture('normal',calls)});
   const lookupSettings=()=>loadIsbnLookupSettings({...s.env,WORKSPACE_ISBN_LOOKUP_ENABLED:'true'});
-  const handler=createCatalogHandler({loadSettings:()=>({...s.settings,lookupEnabled:true}),loadLookupSettings:lookupSettings,createClient:()=>s.client,lookupService});
+  const handler=createCatalogHandler({loadSettings:()=>({...s.settings,lookupEnabled:true}),loadLookupSettings:lookupSettings,createClient:()=>s.client,lookupService,resolveIsbnCover:async()=>null});
   return {...s,calls,lookupSettings,handler,async post(actor,body={isbn:ISBN},headers={}){
     const session=await s.sessionService.current(new Request(CATALOG_ORIGIN+'/api/v1/session',{headers:{cookie:actor.cookie}}));
     return handler(new Request(CATALOG_ORIGIN+'/api/v1/catalog/isbn',{method:'POST',headers:{cookie:actor.cookie,origin:CATALOG_ORIGIN,'content-type':'application/json','x-csrf-token':session.csrfToken,...headers},body:typeof body==='string'?body:JSON.stringify(body)}));
@@ -74,6 +74,15 @@ test('lookup HTTP is authenticated, origin/CSRF protected, strict and cannot acc
   assert.equal((await s.handler(new Request('https://merry-chimera-49a1f3.netlify.app/api/v1/catalog/isbn',{method:'POST'}))).status,403);
   assert.equal(s.calls.length,0);assert.equal((await s.post(a)).status,200);assert.equal(s.calls.length,5);assert.equal(s.main.getSheetByName('Produtos').getLastRow(),1);
 });
+test('lookup HTTP returns only a validated cover and image bytes when photos are enabled',async()=>{
+  const s=fixture(),actor=s.session();
+  const handler=createCatalogHandler({loadSettings:()=>({...s.settings,photosEnabled:true}),loadLookupSettings:s.lookupSettings,createClient:()=>s.client,
+    lookupService:{lookup:async()=>({isbn:ISBN,metadata:null,covers:[{url:'https://books.google.com/a',source:'Google'},{url:'https://covers.openlibrary.org/a',source:'Open'}]})},
+    resolveIsbnCover:async()=>({url:'https://covers.openlibrary.org/a',source:'Open',photo:'YWJj'})});
+  const current=await s.sessionService.current(new Request(CATALOG_ORIGIN+'/api/v1/session',{headers:{cookie:actor.cookie}}));
+  const response=await handler(new Request(CATALOG_ORIGIN+'/api/v1/catalog/isbn',{method:'POST',headers:{cookie:actor.cookie,origin:CATALOG_ORIGIN,'content-type':'application/json','x-csrf-token':current.csrfToken},body:JSON.stringify({isbn:ISBN})}));
+  const result=(await response.json()).data;assert.equal(response.status,200);assert.equal(result.coverPhoto,'YWJj');assert.deepEqual(result.covers,[{url:'https://covers.openlibrary.org/a',source:'Open'}]);
+});
 test('ISBN lookup accepts matching production bindings and rejects mismatches',()=>{
   const catalog={installationId:'installation',environment:'prod'};
   assert.doesNotThrow(()=>validateIsbnLookupBinding(catalog,{...catalog}));
@@ -83,7 +92,7 @@ test('ISBN lookup accepts matching production bindings and rejects mismatches',(
 test('lookup quotas persist across handler instances and use buckets independent from login',async()=>{
   const s=fixture(),a=s.session();for(let i=0;i<5;i++)assert.equal((await s.post(a)).status,200);
   const limited=await s.post(a);assert.equal(limited.status,429);assert.equal(limited.headers.get('retry-after'),'60');assert.equal((await limited.json()).error.code,'ISBN_RATE_LIMITED');assert.equal(s.calls.length,5);
-  const fresh=createCatalogHandler({loadSettings:()=>s.settings,loadLookupSettings:s.lookupSettings,createClient:()=>s.client,lookupService:createIsbnLookupService({fetchImpl:isbnProviderFixture('normal')})});
+  const fresh=createCatalogHandler({loadSettings:()=>s.settings,loadLookupSettings:s.lookupSettings,createClient:()=>s.client,lookupService:createIsbnLookupService({fetchImpl:isbnProviderFixture('normal')}),resolveIsbnCover:async()=>null});
   const current=await s.sessionService.current(new Request(CATALOG_ORIGIN+'/api/v1/session',{headers:{cookie:a.cookie}}));const response=await fresh(new Request(CATALOG_ORIGIN+'/api/v1/catalog/isbn',{method:'POST',headers:{cookie:a.cookie,origin:CATALOG_ORIGIN,'content-type':'application/json','x-csrf-token':current.csrfToken},body:JSON.stringify({isbn:ISBN})}));assert.equal(response.status,429);
   assert.equal((await createLoginGuard(s.lookupSettings(),{client:s.client}).reserveAttempt({identifier:'person@example.invalid',originAddress:'192.0.2.55'})).allowed,true);
 });
