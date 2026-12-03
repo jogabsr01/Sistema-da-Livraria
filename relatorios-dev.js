@@ -4,13 +4,7 @@
  const $=id=>document.getElementById(id),ORIGIN=(globalThis.LivrariaOrigin?.current(location.origin)||'https://dev--merry-chimera-49a1f3.netlify.app'),money=v=>(v/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),date=v=>v?new Date(v).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):'';
  const kinds={SALES:'Vendas e faturamento',STOCK:'Posição atual do estoque',MOVEMENTS:'Movimentações de estoque'},payments={PIX:'Pix',DINHEIRO:'Dinheiro',DEBITO:'Débito',CREDITO:'Crédito'},types={ENTRADA:'Entrada',SAIDA:'Saída por venda',AJUSTE:'Ajuste',ESTORNO:'Estorno'};
  const textFields=['employeeId','customerId','cpf','productId','query','isbn','author','publisher','supplier','nicheId','category','city','paymentMethod','stock','activity','movementType'];
- const savedKey='livraria.reports.filters.v1',safeFields=['kind','from','to','query','isbn','author','publisher','supplier','category','paymentMethod','stock','activity','movementType','min-value','max-value'];
- const resultKey='livraria.reports.result.v1',formFields=['kind','from','to',...textFields,'min-value','max-value'];
- function saveResult(){try{const {proof,...report}=data;sessionStorage.setItem(resultKey,JSON.stringify({userId,at:Date.now(),report,applied,values:Object.fromEntries(formFields.map(id=>[id,$(id).value]))}));}catch{try{sessionStorage.removeItem(resultKey);}catch{}}}
- function saveForm(){try{const cached=JSON.parse(sessionStorage.getItem(resultKey)||'null');if(!cached||cached.userId!==userId)return;cached.values=Object.fromEntries(formFields.map(id=>[id,$(id).value]));sessionStorage.setItem(resultKey,JSON.stringify(cached));}catch{}}
- function restoreResult(){try{const cached=JSON.parse(sessionStorage.getItem(resultKey)||'null');if(!cached||cached.userId!==userId||!Number.isFinite(cached.at)||cached.at>Date.now()||Date.now()-cached.at>3600000||!cached.report||!cached.applied||!cached.values||!Array.isArray(cached.report.rows)||!['SALES','STOCK','MOVEMENTS'].includes(cached.report.kind))return false;for(const id of formFields){const value=cached.values[id];if(typeof value==='string'&&value.length<=300){const field=$(id);if(field.tagName==='SELECT'&&value&&![...field.options].some(option=>option.value===value))field.add(new Option(value,value));field.value=value;}}kindChanged();data=cached.report;applied=cached.applied;page=0;render();feedback('Resultado anterior restaurado.','success');return true;}catch{return false;}}
- function saveFilters(){try{if(['cpf','customerId','employeeId','city','productId','nicheId'].some(id=>$(id).value.trim())){sessionStorage.removeItem(savedKey);return;}sessionStorage.setItem(savedKey,JSON.stringify({userId,at:Date.now(),values:Object.fromEntries(safeFields.map(id=>[id,$(id).value]))}));}catch{}}
- function restoreFilters(){try{const saved=JSON.parse(sessionStorage.getItem(savedKey)||'null');if(!saved||saved.userId!==userId||!Number.isFinite(saved.at)||Date.now()-saved.at>3600000||Date.now()<saved.at||!saved.values)return false;for(const id of safeFields)if(typeof saved.values[id]==='string'&&saved.values[id].length<=300)$(id).value=saved.values[id];kindChanged();return true;}catch{return false;}}
+ try{sessionStorage.removeItem('livraria.reports.filters.v1');sessionStorage.removeItem('livraria.reports.result.v1');}catch{}
  let csrf='',userId='',data=null,applied=null,pending=null,busy=false,page=0,urls=new Set(),peopleChoices=new Map(),nicheChoices=new Map();
  let access=false,version=0,previewTimer;
  const csvButton=document.createElement('button');csvButton.type='button';csvButton.className='secondary';csvButton.textContent='Baixar CSV';csvButton.hidden=true;$('export-report').after(csvButton);
@@ -87,7 +81,7 @@
   try{
    const f=filters();await session();if(ticket!==version||!online()||document.hidden)throw {code:'CONTEXT_CHANGED'};const out=await api('query',{filters:f});await session();
    if(ticket!==version||!online()||document.hidden||JSON.stringify(f)!==JSON.stringify(filters()))throw {code:'CONTEXT_CHANGED'};
-   data=out;applied=f;page=0;render();armExpiry(out.expiresAt);saveFilters();saveResult();$('reports').hidden=false;$('access-help').hidden=true;feedback('','success');
+   data=out;applied=f;page=0;render();armExpiry(out.expiresAt);$('reports').hidden=false;$('access-help').hidden=true;feedback('','success');
   }catch(e){if(e.status===401||e.status===403){clear(true);$('access-help').hidden=false;}else{$('export-report').hidden=true;}feedback(error(e),'error',e.status!==401&&e.status!==403);}
   finally{busy=false;controls();}
  }
@@ -110,12 +104,12 @@
    setTimeout(()=>{URL.revokeObjectURL(url);urls.delete(url);},10000);pending=null;feedback('Arquivo '+command.format.toUpperCase()+' preparado. A autorização foi registrada na auditoria.','success');
   }catch(e){
    feedback(error(e),'error');
-   if(e.code?.includes('CHANGED')&&e.code!=='CONTEXT_CHANGED'||e.code?.includes('PREVIEW_EXPIRED')||e.code?.includes('INVALID')||e.code?.includes('CONFLICT')){try{sessionStorage.removeItem(resultKey);}catch{}clear();await check(false,false);feedback(error(e),'error');}
+   if(e.code?.includes('CHANGED')&&e.code!=='CONTEXT_CHANGED'||e.code?.includes('PREVIEW_EXPIRED')||e.code?.includes('INVALID')||e.code?.includes('CONFLICT')){clear();await check(false,false);feedback(error(e),'error');}
    else if(e.status===401||e.status===403){clear(true);$('access-help').hidden=false;}
    else if(e.code==='CONTEXT_CHANGED')clear(true);
   }finally{busy=false;controls();}
  }
- $('filters').addEventListener('submit',e=>{e.preventDefault();query();});$('kind').addEventListener('change',kindChanged);$('filters').addEventListener('input',()=>{saveForm();controls();});$('filters').addEventListener('change',()=>{saveForm();controls();});$('export-report').addEventListener('click',()=>exportFile('xlsx'));csvButton.addEventListener('click',()=>exportFile('csv'));$('retry-export').addEventListener('click',()=>exportFile());$('previous').addEventListener('click',()=>{if(data&&!busy&&!pending){page--;renderRows();}});$('next').addEventListener('click',()=>{if(data&&!busy&&!pending){page++;renderRows();}});$('close-detail').addEventListener('click',()=>{$('detail').close();$('detail-content').replaceChildren();});
+ $('filters').addEventListener('submit',e=>{e.preventDefault();query();});$('kind').addEventListener('change',kindChanged);$('filters').addEventListener('input',controls);$('filters').addEventListener('change',controls);$('export-report').addEventListener('click',()=>exportFile('xlsx'));csvButton.addEventListener('click',()=>exportFile('csv'));$('retry-export').addEventListener('click',()=>exportFile());$('previous').addEventListener('click',()=>{if(data&&!busy&&!pending){page--;renderRows();}});$('next').addEventListener('click',()=>{if(data&&!busy&&!pending){page++;renderRows();}});$('close-detail').addEventListener('click',()=>{$('detail').close();$('detail-content').replaceChildren();});
  $('discard-export').addEventListener('click',()=>{if(busy||!pending)return;version++;clear();controls();$('status').textContent='Referência descartada nesta página. Autorizações anteriores permanecem na auditoria. Confira o acesso e faça uma nova consulta.';check();});
  reconnectNode.addEventListener('click',()=>check());$('retry-query').addEventListener('click',async()=>{if(!access)await check(false,false);if(access)await query();});
  $('report-info-open').addEventListener('click',()=>$('report-info').showModal());
@@ -123,7 +117,7 @@
  async function check(skipBusy=true,announce=true){
   if(document.hidden||!online()||skipBusy&&busy){controls();return;}
   const recovering=!access;
-  try{await session();$('reports').hidden=false;$('access-help').hidden=true;if(announce&&recovering&&!data&&!pending&&restoreResult())return;if(announce&&recovering&&!data)feedback(pending?'Acesso conferido. Confira o pedido pendente ou descarte a referência para uma nova consulta.':'Escolha o relatório e aplique os filtros para consultar.');}
+  try{await session();$('reports').hidden=false;$('access-help').hidden=true;if(announce&&recovering&&!data)feedback(pending?'Acesso conferido. Confira o pedido pendente ou descarte a referência para uma nova consulta.':'');}
   catch(e){clear(true);$('access-help').hidden=false;feedback(error(e),'error');}finally{controls();}
  }
  window.addEventListener('focus',()=>check());
@@ -131,7 +125,8 @@
  document.addEventListener('visibilitychange',()=>{if(document.hidden){if(busy)version++;if($('detail').open)$('detail').close();}else check();});
  setInterval(()=>check(true,false),60000);
  window.addEventListener('beforeunload',e=>{if(pending){e.preventDefault();e.returnValue='';}});
- window.addEventListener('pagehide',invalidate);window.addEventListener('pageshow',e=>{if(e.persisted){invalidate();check();}});
- async function start(){try{await session();$('reports').hidden=false;feedback('Escolha o relatório e aplique os filtros para consultar.');if(!restoreResult())restoreFilters();}catch(e){clear(true);$('access-help').hidden=false;feedback(error(e),'error');}finally{controls();}}
- const end=today(),begin=new Date(end+'T12:00Z');begin.setUTCDate(begin.getUTCDate()-30);$('from').value=begin.toISOString().slice(0,10);$('to').value=end;kindChanged();if(location.origin===ORIGIN)start();
+ window.addEventListener('pagehide',invalidate);window.addEventListener('pageshow',e=>{if(e.persisted){invalidate();resetFilters();feedback('');check();}});
+ async function start(){try{await session();$('reports').hidden=false;feedback('');}catch(e){clear(true);$('access-help').hidden=false;feedback(error(e),'error');}finally{controls();}}
+ function resetFilters(){$('filters').reset();const end=today(),begin=new Date(end+'T12:00Z');begin.setUTCDate(begin.getUTCDate()-30);$('from').value=begin.toISOString().slice(0,10);$('to').value=end;kindChanged();}
+ resetFilters();if(location.origin===ORIGIN)start();
 })();

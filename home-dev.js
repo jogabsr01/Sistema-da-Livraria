@@ -52,11 +52,13 @@
     if(!navigator.mediaDevices?.getUserMedia||!globalThis.ZXing){$('lookup-status').textContent='A leitura pela câmera não está disponível neste navegador. Digite o código de barras ou busque pelo nome.';return;}
     $('open-camera').disabled=true;$('lookup-status').textContent='Autorize a câmera para ler o código de barras.';
     try{
-      const acquired=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
+      const acquired=await LivrariaBarcodeCamera.open(navigator.mediaDevices,()=>ticket===generation&&$('lookup').open&&!document.hidden);
+      if(!acquired)return;
       if(ticket!==generation||!$('lookup').open||document.hidden){acquired.getTracks().forEach(track=>track.stop());return;}
       stream=acquired;$('camera-panel').hidden=false;
       const formats=['EAN_13','EAN_8','UPC_A','UPC_E','CODE_128','CODE_39','ITF'].map(name=>ZXing.BarcodeFormat[name]);
       reader=new ZXing.BrowserMultiFormatReader(new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS,formats]]),250);
+      reader.timeBetweenDecodingAttempts=250;
       $('lookup-status').textContent='Aponte a câmera para o código de barras do livro.';
       await reader.decodeFromStream(stream,$('barcode-video'),result=>{
         if(ticket!==generation||!$('lookup').open||!result)return;

@@ -25,20 +25,19 @@ class Reports(qa.Operations):
     def reports(self):
         self.local('/test/enable-reports',{});self.page.goto(ORIGIN+'/relatorios-dev.html');expect(self.page.locator('#reports')).to_be_visible()
     def query(self):
-        self.page.locator('#query-report').click();expect(self.page.locator('#query-report')).to_be_enabled();expect(self.page.locator('#status')).to_have_text('Relatório pronto para conferir.')
+        self.page.locator('#query-report').click();expect(self.page.locator('#query-report')).to_be_enabled();expect(self.page.locator('#result')).to_be_visible();expect(self.page.locator('#report-feedback')).to_be_hidden()
     def test_reports_business_rules_dialog_keyboard(self):
         self.checkout();self.reports();self.page.locator('#report-info-open').focus();self.page.keyboard.press('Enter')
         expect(self.page.locator('#report-info')).to_be_visible();expect(self.page.locator('#report-info')).to_contain_text('Estornos')
         self.page.keyboard.press('Escape');expect(self.page.locator('#report-info')).to_be_hidden()
         self.assertTrue(self.page.evaluate("document.activeElement.id === 'report-info-open'"));self.assertEqual(self.errors,[])
-    def test_reports_restores_safe_filters_after_navigation(self):
+    def test_reports_clears_filters_and_results_after_navigation(self):
         self.checkout();self.reports();self.page.locator('#kind').select_option('STOCK');self.query()
         before=self.local('/test/report-state')['views']
         self.page.goto(ORIGIN+'/caixa-dev.html');self.reports()
-        expect(self.page.locator('#kind')).to_have_value('STOCK');expect(self.page.locator('#result')).to_be_visible()
-        expect(self.page.locator('#rows table')).to_be_visible();expect(self.page.locator('#export-report')).to_be_enabled()
+        expect(self.page.locator('#kind')).to_have_value('SALES');expect(self.page.locator('#result')).to_be_hidden()
+        expect(self.page.locator('#report-feedback')).to_be_hidden();expect(self.page.locator('#query-report')).to_be_enabled()
         self.assertEqual(self.local('/test/report-state')['views'],before)
-        with self.page.expect_download():self.page.locator('#export-report').click()
         self.assertEqual(self.errors,[])
     def test_reports_visibility_return_keeps_table_and_export_ready(self):
         self.checkout();self.add();self.confirm();self.reports();self.query();before=self.local('/test/report-state')['views']
@@ -57,7 +56,7 @@ class Reports(qa.Operations):
         expect(self.page.locator('#status')).to_contain_text('Não conseguimos validar')
         expect(self.page.locator('#result')).to_be_hidden()
         self.page.locator('#retry-query').click()
-        expect(self.page.locator('#status')).to_have_text('Relatório pronto para conferir.')
+        expect(self.page.locator('#report-feedback')).to_be_hidden()
         expect(self.page.locator('#export-report')).to_be_visible()
         expect(self.page.locator('#result')).to_be_visible()
         self.assertEqual(self.errors,[])
@@ -72,7 +71,7 @@ class Reports(qa.Operations):
     def test_reports_lost_export_ack_reuses_same_command_without_duplicate_audit(self):
         self.checkout();self.add();self.confirm();self.reports();self.query();self.lose_report_export=True;self.page.locator('#export-report').click();expect(self.page.locator('#retry-export')).to_be_enabled();expect(self.page.locator('#pending-export')).to_be_visible();self.assertEqual(self.local('/test/report-state')['exports'],1)
         with self.page.expect_download():self.page.locator('#retry-export').click()
-        expect(self.page.locator('#pending-export')).to_be_hidden();self.assertEqual(self.report_exports[0],self.report_exports[1]);self.assertEqual(self.local('/test/report-state')['exports'],1);stored=self.page.evaluate("sessionStorage.getItem('livraria.reports.filters.v1')");self.assertNotIn('proof',stored);self.assertNotIn('cpf',stored);self.assertEqual(self.errors,[])
+        expect(self.page.locator('#pending-export')).to_be_hidden();self.assertEqual(self.report_exports[0],self.report_exports[1]);self.assertEqual(self.local('/test/report-state')['exports'],1);self.assertIsNone(self.page.evaluate("sessionStorage.getItem('livraria.reports.filters.v1')"));self.assertIsNone(self.page.evaluate("sessionStorage.getItem('livraria.reports.result.v1')"));self.assertEqual(self.errors,[])
     def test_reports_changed_stock_refuses_export_until_new_preview(self):
         self.checkout();self.add();self.confirm();self.reports();self.query();self.local('/test/checkout-price',{});self.page.locator('#export-report').click();expect(self.page.locator('#status')).to_contain_text('dados mudaram');expect(self.page.locator('#export-report')).to_be_hidden();self.query();expect(self.page.locator('#export-report')).to_be_visible();self.assertEqual(self.local('/test/report-state')['exports'],0);self.assertEqual(self.errors,[])
     def test_reports_identified_customer_cpf_city_and_payment_intersect_without_exporting_contacts(self):

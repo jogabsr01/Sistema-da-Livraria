@@ -314,11 +314,13 @@
     if (!navigator.mediaDevices?.getUserMedia || !globalThis.ZXing) { $('barcode-status').textContent = 'Scanner indisponível. Digite o código manualmente.'; return; }
     $('barcode-open').disabled = true; $('barcode-status').textContent = 'Autorize a câmera e aponte para o código de barras.';
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio:false, video:{ facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:720} } });
+      const stream = await LivrariaBarcodeCamera.open(navigator.mediaDevices,()=>ticket===scannerGeneration&&$('editor').open&&!document.hidden);
+      if(!stream)return;
       if (ticket !== scannerGeneration || !$('editor').open || document.hidden) { stream.getTracks().forEach(track => track.stop()); return; }
       scannerStream = stream; $('barcode-panel').hidden = false; $('barcode-stop').hidden = false;
       const formats = ['EAN_13','EAN_8','UPC_A','UPC_E','CODE_128','CODE_39','ITF'].map(name => ZXing.BarcodeFormat[name]);
       scannerReader = new ZXing.BrowserMultiFormatReader(new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, formats]]), 250);
+      scannerReader.timeBetweenDecodingAttempts = 250;
       await scannerReader.decodeFromStream(stream, $('barcode-video'), result => {
         if (ticket !== scannerGeneration || !$('editor').open || !result) return;
         const value = String(result.getText()).trim();
